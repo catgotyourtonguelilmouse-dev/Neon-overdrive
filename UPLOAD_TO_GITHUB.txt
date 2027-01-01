@@ -1,0 +1,14 @@
+NEON OVERDRIVE — BUILD AN APK WITH GITHUB ACTIONS
+
+1. Extract this ZIP on your computer.
+2. Create a new GitHub repository, for example: neon-overdrive-android.
+3. Upload every file and folder from this project to the repository root.
+   IMPORTANT: include the hidden .github/workflows/build-apk.yml file.
+4. Commit the files to the main branch. A build starts automatically after the push.
+5. In GitHub, open the repository's Actions tab and select "Build NEON OVERDRIVE APK".
+6. When the run finishes successfully, open that run and download the artifact named "NEON-OVERDRIVE-APK".
+7. Extract the downloaded artifact ZIP. It contains app-debug.apk, which you can install on your Android phone.
+
+The workflow creates a debug-signed APK for testing and direct installation. A Play Store release needs a separately configured release signing key.
+
+The game is bundled with Three.js locally during the GitHub build, so its 3D modules do not need a live CDN connection at runtime. The Android app loads the bundled game through AndroidX WebViewAssetLoader.
