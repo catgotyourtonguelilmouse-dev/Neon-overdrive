@@ -31,3 +31,7 @@ The APK is debug-signed for testing and direct installation. A Play Store releas
 ## Local web preview
 
 Run `npm install`, then `npm run build`, and serve the `dist` folder with a static web server. Open `dist/index.html` over HTTP(S), not directly from `file://`, so the worker can load.
+
+## Geometry merge fix (1.0.1)
+
+The high-detail car builder no longer relies on a strict geometry merge that fails when rounded boxes, tubes and wheel primitives expose different buffer layouts. It normalizes position, normal and UV attributes and concatenates compatible non-indexed buffers per material. This preserves the detailed car and keeps material batching. Android versionCode is now 2.

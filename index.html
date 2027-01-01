@@ -20,7 +20,6 @@ window.addEventListener('unhandledrejection',function(e){var n=document.getEleme
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 const mobileMode=matchMedia('(max-width: 820px)').matches || /Android|iPhone|iPad/i.test(navigator.userAgent);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x050611);scene.fog=new THREE.FogExp2(0x07091b,.009);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,350);camera.position.set(0,6.4,11.5);camera.lookAt(0,0,-8);
@@ -402,12 +401,44 @@ function makeCar(color,player=false){
   for(let i=0;i<10;i++)part(carGeo.spoke,carMats.rim,x*1.018,.43,z,Math.PI*2*i/10,0,0);
   part(carGeo.archTrim,carMats.dark,side*.89,.43,z,0,0,0);
  }
- // Merge the assembled bodywork by material to keep draw calls mobile-friendly.
+ // Merge the assembled bodywork by material. Geometry types can expose
+ // different optional attributes (or indexed/non-indexed buffers), which the
+ // stock merge helper rejects. Normalize the three attributes used by our PBR
+ // materials and concatenate them safely into one non-indexed buffer.
+ function mergeCarPieces(pieces){
+  const normalized=[];let vertexTotal=0;
+  for(const source of pieces){
+   const geo=source.index?source.toNonIndexed():source;
+   if(!geo.getAttribute('normal'))geo.computeVertexNormals();
+   const pos=geo.getAttribute('position');
+   if(!pos||pos.itemSize!==3)throw new Error('Car part has no valid position attribute');
+   const count=pos.count;vertexTotal+=count;
+   normalized.push({geo,pos,normal:geo.getAttribute('normal'),uv:geo.getAttribute('uv'),count,temporary:geo!==source});
+  }
+  const positions=new Float32Array(vertexTotal*3),normals=new Float32Array(vertexTotal*3),uvs=new Float32Array(vertexTotal*2);
+  let vertexOffset=0;
+  for(const item of normalized){
+   const {geo,pos,normal,uv,count,temporary}=item;
+   positions.set(pos.array,vertexOffset*3);
+   if(normal&&normal.itemSize===3)normals.set(normal.array,vertexOffset*3);
+   else for(let i=0;i<count;i++)normals.set([0,1,0],(vertexOffset+i)*3);
+   if(uv&&uv.itemSize>=2){
+    for(let i=0;i<count;i++){uvs[(vertexOffset+i)*2]=uv.getX(i);uvs[(vertexOffset+i)*2+1]=uv.getY(i);}
+   }
+   vertexOffset+=count;
+   if(temporary)geo.dispose();
+  }
+  const merged=new THREE.BufferGeometry();
+  merged.setAttribute('position',new THREE.BufferAttribute(positions,3));
+  merged.setAttribute('normal',new THREE.BufferAttribute(normals,3));
+  merged.setAttribute('uv',new THREE.BufferAttribute(uvs,2));
+  merged.computeBoundingSphere();
+  return merged;
+ }
  for(const [mat,pieces] of partBatches){
-  const merged=mergeGeometries(pieces,false);
+  const merged=mergeCarPieces(pieces);
   for(const piece of pieces)piece.dispose();
-  if(!merged)throw new Error('Could not merge high-detail car geometry');
-  merged.computeBoundingSphere();const mesh=new THREE.Mesh(merged,mat);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
+  const mesh=new THREE.Mesh(merged,mat);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
  }
  const glow=new THREE.PointLight(color,player?3.0:1.35,7);glow.position.set(0,.48,1.55);g.add(glow);
  const underglow=new THREE.PointLight(color,player?2.0:.8,5);underglow.position.set(0,.22,0);g.add(underglow);
